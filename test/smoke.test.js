@@ -1,4 +1,4 @@
-// Live schema checks against the real Entur APIs. Opt in: ENTUR_SMOKE=1 npm test
+// Live schema checks against the real Entur APIs. Opt in with npm run smoke.
 // These exist because fixture-based unit tests cannot catch upstream schema drift.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

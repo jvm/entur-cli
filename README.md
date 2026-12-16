@@ -130,13 +130,15 @@ npm install              # install dependencies (wires lefthook hooks)
 npm test                 # deterministic tests; no Entur network calls
 npm run smoke            # ENTUR_SMOKE=1 — opt-in live schema checks
 npm run validate         # npm test && npm audit
-npm run verify-pack      # npm pack --dry-run — inspect published contents
+npm run verify-pack      # check package contents and run the packed CLI
 npm run security:local   # audit + betterleaks + shellcheck + actionlint
 node bin/entur.js --help
 ```
 
 ## Security
 
-GitHub Actions runs security and quality gates on every pull request and push to `main`: betterleaks secret scanning, Semgrep SAST (SARIF), GitHub CodeQL SAST, `npm audit --omit=dev`, ShellCheck, and actionlint + zizmor workflow auditing. OpenSSF Scorecard reports supply-chain posture on `main`, Dependabot opens weekly update PRs, and releases on `v*` tags publish to npm with provenance. See [`SECURITY.md`](https://github.com/jvm/entur-cli/blob/main/SECURITY.md) for the vulnerability reporting policy and [`AGENTS.md`](https://github.com/jvm/entur-cli/blob/main/AGENTS.md) for the full workflow inventory.
+Pull requests and pushes to `main` run tests on Linux (Node 20, 22, 24 and 26), macOS and Windows (Node 26). CI also verifies the npm package and runs the checks in [SECURITY.md](SECURITY.md). Dependabot groups routine updates monthly. Security updates run independently.
+
+Release tags must point to a commit on `main` and match `v` plus the package version. After CI passes, the workflow publishes to npm with provenance and attaches the same tarball and its SHA-256 checksum to the GitHub release. Published tags and assets are immutable. Publish a new version to make a correction.
 
 All workflows pin actions by SHA, request the minimum permissions needed, and disable credential persistence at checkout. Run the local equivalents before pushing with `npm run security:local`; lefthook additionally runs betterleaks on pre-commit and `npm run validate` on pre-push.

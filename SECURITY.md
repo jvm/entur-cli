@@ -26,14 +26,17 @@ Security fixes are provided for the latest released version.
 
 GitHub Actions runs these checks on every pull request and push to `main`:
 
-- betterleaks secret scanning (SARIF uploaded to code scanning);
-- Semgrep SAST (`p/default`, SARIF to code scanning);
-- GitHub CodeQL static analysis (`security-extended,security-and-quality`);
-- `npm audit --omit=dev` for production dependency advisories;
+- betterleaks working-tree secret scanning with redacted output;
+- GitHub CodeQL static analysis (`security-and-quality`);
+- `npm audit` including development dependencies, failing at high severity or above;
 - ShellCheck for shell scripts;
 - actionlint + zizmor auditing for GitHub Actions workflows.
 
-Additionally, OpenSSF Scorecard analyzes supply-chain posture on `main`, and Dependabot opens weekly update PRs for npm and GitHub Actions.
+Dependabot alerts and security updates monitor known vulnerabilities independently of the monthly npm, GitHub Actions and scanner image updates. There are no scheduled Actions runs. To rescan unchanged code with newer CodeQL queries, run CodeQL manually.
+
+CI runs betterleaks, actionlint and zizmor from digest-pinned upstream images in `.github/compose.yml`. The scanners have read-only access to the checkout and no network access. Dependabot proposes image updates in a grouped PR. To reproduce a check with Docker Compose, run `docker compose -f .github/compose.yml run --rm -T betterleaks` (or substitute `actionlint` or `zizmor`).
+
+All four workflows use SHA-pinned actions and the generated `.github/workflows/actions.lock`. On a release tag, the Linux Node 26 test job uploads the tarball it inspected and executed. The publishing job downloads that artifact from the same run, fails on a digest mismatch and publishes without checking out or repacking the source.
 
 Run the local equivalents before pushing:
 

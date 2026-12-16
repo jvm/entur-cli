@@ -2,71 +2,67 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
 
 permissions:
   contents: read
 
-jobs:
-  # Reuse the Security workflow (secret scan, audit, workflow lint, shellcheck)
-  # as a gate before publishing anything.
-  security:
-    uses: ./.github/workflows/security.yml
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
-  release:
-    needs: security
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  eligibility:
+    name: Verify release commit and version
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      id-token: write
+    timeout-minutes: 5
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Require a commit reachable from main
+        run: |
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error::Release commit must be on main"
+            exit 1
+          fi
+      - name: Require a matching tag
+        run: |
+          version=$(jq -er .version package.json)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Release tag must match v$version"
+            exit 1
+          fi
 
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+  release:
+    needs: [ci, eligibility]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Create the GitHub release and attach assets.
+      id-token: write # npm trusted publishing and provenance.
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
-          registry-url: https://registry.npmjs.org
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Upgrade npm for trusted publishing
-        # Trusted publishing (OIDC) requires npm >= 11.5.1; Node 22 bundles npm 10.
-        # Pinned (not npm@latest) so tagged releases stay reproducible.
-        run: npm install -g npm@11.18.0
-
-      - name: Test
-        run: npm test
-
-      - name: Verify package contents
-        run: npm run verify-pack
-
-      - name: Pack
-        run: npm pack
-
-      - name: Compute checksums
-        run: shasum -a 256 -- ./*.tgz > checksums.txt
-
-      # npm trusted publishing uses GitHub OIDC via `permissions: id-token: write`.
-      # Configure npmjs.com Trusted Publisher for this package with:
-      #   owner/repo: jvm/entur-cli
-      #   workflow filename: release.yml
-      # No NODE_AUTH_TOKEN is set on purpose.
-      - name: Publish to npm
-        run: npm publish --provenance --access public
-
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228 # v3.0.2
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          files: |
-            *.tgz
-            checksums.txt
+          name: verified-package
+          digest-mismatch: error
+      - name: Checksum the single verified package
+        run: |
+          set -- ./*.tgz
+          test "$#" -eq 1 && test -f "$1" || exit 1
+          sha256sum -- ./*.tgz > checksums.txt
+      - name: Publish the checksummed tarball via npm trusted publishing
+        run: npm publish ./*.tgz --ignore-scripts --provenance --access public
+      - name: Attach the same tarball to the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.tgz checksums.txt

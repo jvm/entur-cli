@@ -17,16 +17,11 @@ pre-commit:
     secrets:
       # Fail the commit if any staged file contains a secret. Skips gracefully
       # only when betterleaks is not installed (never masks a real finding).
-      run: >
-        if command -v betterleaks >/dev/null 2>&1; then
-          betterleaks git . --pre-commit --staged --no-banner --redact --exit-code=2;
-        else
-          echo "betterleaks not installed; skipping secret scan";
-        fi
+      run: bash scripts/dev-security.sh staged
 
 pre-push:
   parallel: false
   commands:
     validate:
-      # The full fast gate: unit tests + production dependency audit.
+      # The full fast gate: unit tests + dependency audit.
       run: npm run validate

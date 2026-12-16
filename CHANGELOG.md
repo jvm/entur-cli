@@ -8,6 +8,14 @@ incompatible changes to command names, required arguments, the JSON output contr
 (`schemaVersion`, `data`, `meta`), the structured error envelope, stable exit codes, or safety
 behavior.
 
+## [0.2.1] - 2026-12-16
+
+### Changed
+
+- Test the CLI on Linux, macOS and Windows. No command or schema changes.
+- Verify package contents and publish the tested tarball with provenance and a SHA-256 checksum.
+- Consolidate security checks and lock GitHub Actions dependencies.
+
 ## [0.2.0] - 2026-07-28
 
 Initial public release.

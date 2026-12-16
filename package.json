@@ -1,6 +1,6 @@
 {
   "name": "entur-cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A command-line interface for the Entur APIs",
   "license": "MIT",
   "repository": {
@@ -34,8 +34,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "smoke": "ENTUR_SMOKE=1 node --test test/*.test.js",
-    "audit": "npm audit --omit=dev --audit-level=high",
-    "verify-pack": "npm pack --dry-run",
+    "audit": "npm audit --include=dev --audit-level=high",
+    "verify-pack": "node scripts/verify-pack.js",
     "validate": "npm test && npm run audit",
     "security:secrets": "bash scripts/dev-security.sh secrets",
     "security:scripts": "bash scripts/dev-security.sh scripts",

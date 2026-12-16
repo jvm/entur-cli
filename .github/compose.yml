@@ -1,0 +1,22 @@
+# Only the runner pulls images. Scanners have no network or writable checkout.
+x-scanner: &scanner
+  working_dir: /repo
+  volumes:
+    - ..:/repo:ro
+  network_mode: none
+  cap_drop: [ALL]
+
+services:
+  betterleaks:
+    <<: *scanner
+    image: ghcr.io/betterleaks/betterleaks:v2.0.2@sha256:32811da0fe7a141857ccdd98cc11c5b0e1be8ccbcf42da73c1d9597a36b17df9
+    command: [filesystem, ., --no-banner, --redact, --exit-code=2]
+
+  actionlint:
+    <<: *scanner
+    image: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+  zizmor:
+    <<: *scanner
+    image: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+    command: [--offline, --persona, auditor, --min-severity, high, --min-confidence, medium, .]

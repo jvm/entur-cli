@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const bin = fileURLToPath(new URL('../bin/entur.js', import.meta.url));
@@ -29,9 +30,10 @@ test('unknown command exits 2 with repair guidance on stderr', () => {
 });
 
 test('--version has human and machine-readable forms', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const human = cli('--version');
   assert.equal(human.status, 0);
-  assert.match(human.stdout, /^entur 0\.2\.0/);
+  assert.equal(human.stdout.trim(), `entur ${version}`);
 
   const machine = cli('--version', '--json');
   assert.equal(machine.status, 0);
@@ -39,7 +41,7 @@ test('--version has human and machine-readable forms', () => {
   assert.deepEqual(JSON.parse(machine.stdout), {
     schemaVersion: 1,
     data: {
-      cliVersion: '0.2.0',
+      cliVersion: version,
       currentSchemaVersion: 1,
       supportedSchemaVersions: [1],
     },

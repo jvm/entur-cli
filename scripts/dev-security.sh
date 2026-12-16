@@ -38,15 +38,27 @@ run_secrets() {
     echo "betterleaks not installed; skipping secret scan (CI enforces it)" >&2
     return 0
   fi
-  betterleaks dir . --no-banner --redact --exit-code=2
+  local flags=(--no-banner --redact --exit-code=2)
+  if [[ $(betterleaks --version) == *"version 1."* ]]; then
+    if [[ $1 == staged ]]; then
+      betterleaks git . --pre-commit --staged "${flags[@]}"
+    else
+      betterleaks dir . "${flags[@]}"
+    fi
+  elif [[ $1 == staged ]]; then
+    git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
+      betterleaks stdin --git-diff "${flags[@]}"
+  else
+    betterleaks filesystem . "${flags[@]}"
+  fi
 }
 
 case "${1:-}" in
   scripts) run_scripts ;;
   workflows) run_workflows ;;
-  secrets) run_secrets ;;
+  secrets|staged) run_secrets "$1" ;;
   *)
-    echo "usage: $0 {scripts|workflows|secrets}" >&2
+    echo "usage: $0 {scripts|workflows|secrets|staged}" >&2
     exit 2
     ;;
 esac
