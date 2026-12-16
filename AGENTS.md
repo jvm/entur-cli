@@ -14,7 +14,7 @@
 - `src/version.js` — CLI and schema version constants
 - `src/commands/*.js` — one module per command; `src/errors.js`, `src/format.js` — shared error types and time/duration formatting
 - `scripts/dev-security.sh` — local wrappers for betterleaks/shellcheck/actionlint (skip gracefully when the tool is missing)
-- `.github/workflows/` — CI, security, CodeQL, Scorecard, release, and live-smoke workflows
+- `.github/workflows/` — CI (including security), CodeQL, release, and live-smoke workflows
 - `.lefthook.yml`, `.betterleaks.toml`, `SECURITY.md` — local hooks, secret-scan config, and vulnerability policy
 
 Command contract: each command module exports `help` (focused usage with runnable examples) and `run(argv, { fetchImpl, stderr, signal }) → { json, data, lines, meta? }`. `src/main.js` wraps machine success as `{ schemaVersion, data, meta }`; commands never print to stdout themselves. Machine errors are structured JSON on stderr. Throw `UsageError` (exit 2) or `ApiError` (exit 1). Tests inject `fetchImpl`; keep schema-v1 fields and semantics stable.
@@ -32,8 +32,8 @@ npm install             # install dependencies (wires lefthook hooks via postins
 npm test                # deterministic tests; no Entur network calls
 npm run smoke           # ENTUR_SMOKE=1 npm test — live schema checks
 npm run validate        # npm test && npm audit
-npm run audit           # npm audit --omit=dev --audit-level=high
-npm run verify-pack     # npm pack --dry-run — inspect published contents
+npm run audit           # npm audit --include=dev --audit-level=high
+npm run verify-pack     # validate contents and run the packed CLI
 npm run security:local  # audit + betterleaks + shellcheck + actionlint
 node bin/entur.js        # run CLI directly during development
 npm link                # optional: expose local `entur` executable
@@ -111,18 +111,29 @@ node --test --test-name-pattern='pattern'
 
 CI runs on every pull request and push to `main` (`.github/workflows/`):
 
-- `ci.yml` — `npm test` on Node 20 and 22, production dependency audit, package-contents verification.
-- `security.yml` — betterleaks secret scan (SARIF uploaded to code scanning), Semgrep SAST (`p/default`, SARIF to code scanning), `npm audit --omit=dev`, ShellCheck, and actionlint + zizmor workflow auditing. Reusable as `workflow_call`, so `release.yml` gates publishing on it.
-- `codeql.yml` — GitHub CodeQL SAST (`security-extended,security-and-quality`).
-- `scorecard.yml` — OpenSSF Scorecard supply-chain posture on `main` and schedule (not a PR gate).
-- `release.yml` — on `v*` tags, gates on Security then publishes to npm with provenance (OIDC trusted publishing; configure the trusted publisher on npmjs.com) and creates a GitHub release.
+- `ci.yml` — reusable tests on Linux (Node 20/22/24/26), macOS and Windows (Node 26), package verification, full dependency audit, betterleaks, ShellCheck, actionlint and zizmor. Preserve protected job names. The required audit job also checks the matrix result.
+- `codeql.yml` — GitHub CodeQL (`security-and-quality`), also available manually. No workflows use cron.
+- `release.yml` — on `v*` tags, requires CI, a commit reachable from `main` and a matching package version. Publishes the checksummed tarball with provenance (configure npm trusted publishing for `release.yml`) and attaches it before publishing the immutable GitHub release.
 - `live-smoke.yml` — manual `workflow_dispatch` that runs `npm run smoke` against the live Entur open APIs.
 
 All workflows pin actions by SHA with version comments, set `permissions: contents: read` by default and escalate per job, pass `persist-credentials: false`, and bound `timeout-minutes`.
 
+After changing action references, regenerate `.github/workflows/actions.lock` with `gh actions-lock --no-narrow` and check `gh actions-lock --verify` (extension `github/gh-actions-lock`). Never edit the generated file manually.
+
+Aim for a median PR CI time under two minutes, including queue time. This is diagnostic, not a merge gate. The four most recent PR runs before the OS matrix took 17–18 seconds. After rollout, compare the last ten successful first attempts:
+
+```sh
+gh api 'repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=success' \
+  --jq '[.workflow_runs[] | select(.run_attempt == 1) | .id][:10][]' |
+while read -r id; do
+  gh api "repos/{owner}/{repo}/actions/runs/$id/jobs" \
+    --jq '.jobs | (map(.completed_at | fromdateiso8601) | max) - (map(.created_at | fromdateiso8601) | min)'
+done | jq -s 'sort | if length > 0 then (.[length/2 | floor] + .[(length-1)/2 | floor])/2 else null end'
+```
+
 Local equivalents (run before pushing): `npm run security:local`. Lefthook (`.lefthook.yml`) runs betterleaks on pre-commit and `npm run validate` on pre-push; install hooks with `npx lefthook install` (run automatically via the `postinstall` script). betterleaks is an external binary — install it separately for local secret scanning; the pre-commit hook and `npm run security:local` skip gracefully if it is absent (CI enforces it regardless).
 
-Dependabot opens weekly update PRs for npm and GitHub Actions. `package.json` `files` allowlists only `bin`, `src`, and `CHANGELOG.md` for publication; never add test fixtures, workflow files, or secrets to `files`.
+Dependabot groups routine npm, GitHub Actions and Docker Compose scanner updates monthly; security updates are separate. Keep scanner images pinned by digest in `.github/compose.yml`. `package.json` `files` allowlists only `bin`, `src`, and `CHANGELOG.md` for publication; never add test fixtures, workflow files, or secrets to `files`.
 
 ## Secrets and Configuration
 

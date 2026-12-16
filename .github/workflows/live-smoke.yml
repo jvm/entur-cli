@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: live-smoke
+  cancel-in-progress: false
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -24,18 +28,13 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
+          node-version: 26
+          package-manager-cache: false
 
       - name: Smoke test
         run: npm run smoke
         env:
-          ENTUR_SMOKE: "1"
           # Honest, attributable identity for CI traffic (company-application).
           ENTUR_CLIENT_NAME: jvm-entur-ci-smoke
